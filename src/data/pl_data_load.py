@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv(override=True)
 
 # Data folders
-Folder_Path_01 = 'Data Input'
+Folder_Path_01 = 'data/raw'
 
 # Target DB Schema
 DB_SCHEMA_NAME = 'dcs_wayfair'
@@ -22,8 +22,8 @@ CSV_FILES = ['customers.csv', 'product_reviews.csv','products.csv', 'orders.csv'
 
 # CSV File Data Types
 CSV_CONFIG = {
-    'customers.csv': {'dtype': {'customer_id': str}},
-    'products.csv':  {'dtype': {'product_id': str}},
+    'customers.csv': {'dtype': {'customer_id': int}},
+    'products.csv':  {'dtype': {'product_id': int}},
     'orders.csv':    {'dtype': {'order_id': 'Int64'},          # optional
                       'parse_dates': ['order_date']},
     'order_items.csv': {'dtype': {'order_item_id': 'Int64'}}
@@ -49,8 +49,10 @@ for file in CSV_FILES:
         if file in DB_TABLE_NAME_MAPPING.keys():
             print('\t', 'Valid CSV')
     
-            df = pd.read_csv(f'{Folder_Path_01}/{file}', dtype=CSV_CONFIG.get(file, {}).get('dtype')
-                             , parse_dates=CSV_CONFIG.get(file, {}).get('parse_dates'), encoding='utf-8')
+            df = pd.read_csv(f'{Folder_Path_01}/{file}', 
+                                dtype=CSV_CONFIG.get(file, {}).get('dtype'), 
+                                parse_dates=CSV_CONFIG.get(file, {}).get('parse_dates'), 
+                                encoding='utf-8')
             print('\t','Record Count After Load: ',df.shape)
             print('\t', df.columns, '\n')
             # print(df.head())
@@ -67,11 +69,14 @@ for file in CSV_FILES:
             df['uuid'] = pipeline_id
             
             with db_engine.begin() as conn:
+                # Truncate table records (For Demo Purpose Only)
+                conn.execute(text(f"TRUNCATE TABLE {DB_SCHEMA_NAME}.{DB_TABLE_NAME_MAPPING[file]} CASCADE"))
+                
                 # Load to DB
-                # Enable Cascade Drop if needed
                 df.to_sql(name=DB_TABLE_NAME_MAPPING[file], schema=DB_SCHEMA_NAME, con=conn, index=False
-                          , if_exists='replace', chunksize=1000, method='multi'
-                          , dtype={"order_date": types.TIMESTAMP()})
+                          , if_exists='append', chunksize=1000, method='multi'
+                          , dtype={"order_date": types.TIMESTAMP()
+                                   ,"uuid": types.UUID(as_uuid=True)})
                 print('\t', f'Data Loaded to {DB_SCHEMA_NAME}.{DB_TABLE_NAME_MAPPING[file]}', '\n')
                 
             with db_engine.begin() as conn:
